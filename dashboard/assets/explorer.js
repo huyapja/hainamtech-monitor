@@ -55,6 +55,9 @@ let page = 0;
 let active = false;
 let request = null;
 let latest = null;
+let shown = new Set();
+let dimensionChart = "";
+let openingByLink=false;
 let loadedAt = 0;
 let generation = 0;
 
@@ -103,7 +106,7 @@ section.hidden = true;
 
 section.innerHTML = `
     <div class="section-title">
-        <h2>Khám phá metrics chuyên sâu</h2>
+        <h2>Metrics Explorer · công cụ kỹ thuật</h2>
         <span id="v2-total">Đang tải danh mục</span>
     </div>
 
@@ -173,7 +176,7 @@ const main = document.querySelector("main");
 main.insertBefore(section, main.querySelector("footer"));
 
 const nav = document.querySelector(".sidebar nav");
-const navTitle = make("div", "CHUYÊN SÂU", "nav-label");
+const navTitle = make("div", "CÔNG CỤ KỸ THUẬT", "nav-label");
 const navV2 = make("nav");
 
 nav.after(navTitle, navV2);
@@ -183,12 +186,16 @@ for(const [key, label] of groups) {
     option.value = key;
     $("v2-group").append(option);
 
-    const link = make("a", label);
+    if(!["all","favorites"].includes(key)) continue;
+    const link = make("a", key==="all"?"Metrics Explorer":"Biểu đồ yêu thích");
     link.href = "#explorer";
 
     link.addEventListener("click", event => {
         event.preventDefault();
+        openingByLink=true;
+        location.hash = "explorer";
         open(key);
+        setTimeout(()=>openingByLink=false,100);
     });
 
     navV2.append(link);
@@ -202,9 +209,7 @@ async function open(key) {
     $("v2-group").value = key;
     section.hidden = false;
 
-    section.scrollIntoView({
-        behavior: "smooth"
-    });
+    window.scrollTo(0,0);
 
     await loadCatalog(false);
 }
@@ -340,7 +345,7 @@ function draw(data) {
     const labels = data.labels.slice(1);
 
     const values = rows.flatMap(
-        r => r.slice(1).filter(Number.isFinite)
+        r => r.slice(1).filter((v,i)=>shown.has(i)&&Number.isFinite(v))
     );
 
     ctx.clearRect(0,0,width,height);
@@ -387,6 +392,7 @@ function draw(data) {
     }
 
     labels.forEach((label,j)=>{
+        if(!shown.has(j))return;
         ctx.strokeStyle=colors[j%colors.length];
         ctx.lineWidth=1.5;
         ctx.beginPath();
@@ -441,7 +447,11 @@ function renderStats(data) {
         const values=rows.map(r=>r[i+1])
             .filter(Number.isFinite);
 
-        const legend=make("span",label);
+        const legend=make("label","");
+        const toggle=document.createElement("input");
+        toggle.type="checkbox"; toggle.checked=shown.has(i);
+        toggle.onchange=()=>{toggle.checked?shown.add(i):shown.delete(i);draw(data);};
+        legend.append(toggle,document.createTextNode(label));
 
         legend.style.color=colors[
             i%colors.length
@@ -515,6 +525,7 @@ async function loadChart() {
         if(!data.data || !data.labels)
             throw Error("Dữ liệu không hợp lệ");
 
+        if(dimensionChart!==chart){shown=new Set(data.labels.slice(1,5).map((_,i)=>i));dimensionChart=chart;}
         latest={chart,data};
 
         $("v2-message").textContent=
@@ -528,10 +539,11 @@ async function loadChart() {
     } catch(e) {
         if(current===generation) {
             latest=null;
-
+            $("v2-chart").width=$("v2-chart").width;
+            $("v2-stats").replaceChildren();
+            $("v2-legend").replaceChildren();
             $("v2-message").textContent=
-                "Không cập nhật được biểu đồ. "+
-                "Dữ liệu có thể đã cũ.";
+                "Không cập nhật được biểu đồ.";
         }
     } finally {
         clearTimeout(timer);
@@ -569,6 +581,7 @@ $("v2-close").onclick=()=>{
     generation++;
     if(request)request.abort();
     section.hidden=true;
+    location.hash="overview";
 };
 
 $("v2-favorite").onclick=()=>{
@@ -626,10 +639,16 @@ $("v2-export").onclick=()=>{
     setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 
+window.addEventListener("hashchange",()=>{
+    if(location.hash==="#explorer"&&!active&&!openingByLink)open("all");
+    if(location.hash!=="#explorer" && active){active=false;generation++;request?.abort();section.hidden=true;}
+});
 window.addEventListener("resize",()=>{
     if(active && latest)draw(latest.data);
 });
 
+if(location.hash==="#explorer")open("all");
+$("theme").addEventListener("click",()=>{if(active&&latest)requestAnimationFrame(()=>draw(latest.data));});
 setInterval(()=>{
     if(active && selected &&
        !document.hidden && !request)loadChart();
