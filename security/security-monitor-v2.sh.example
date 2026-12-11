@@ -1,0 +1,340 @@
+#!/bin/bash
+
+set -uo pipefail
+export LC_ALL=C
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+ALERTS=0
+ERRORS=0
+
+info() {
+    printf '[INFO] %s\n' "$*"
+}
+
+alert() {
+    ALERTS=$((ALERTS + 1))
+    printf '[ALERT] %s\n' "$*"
+}
+
+error() {
+    ERRORS=$((ERRORS + 1))
+    printf '[ERROR] %s\n' "$*"
+}
+
+info "Security scan started: $(date -Is)"
+
+# Known indicators of compromise.
+for path in \
+    /tmp/.X217-unix \
+    /tmp/.X217-unix/.rsync \
+    /home/admin1/.configrc6 \
+    /home/admin1/.configrc7 \
+    /home/admin1/.rsync \
+    /root/.rsync \
+    /var/tmp/.rsync \
+    /dev/shm/.rsync
+do
+    if [ -e "$path" ] || [ -L "$path" ]; then
+        alert "Known suspicious path: $path"
+    fi
+done
+
+# Active cron entries only.
+PATTERN='X217|\.rsync/|configrc[0-9]|xmrig|kinsing|kdevtmpfsi|/tmp/\.|/dev/shm/\.|/var/tmp/\.'
+
+check_cron() {
+    local user="$1"
+    local content
+    local matches
+
+    if content=$(crontab -u "$user" -l 2>&1); then
+        info "Cron READ_OK: user=$user"
+    elif [ "$content" = "no crontab for $user" ]; then
+        info "Cron NO_CRONTAB: user=$user"
+        return 0
+    else
+        error "Cron READ_ERROR: user=$user"
+        return 0
+    fi
+
+    matches=$(
+        printf '%s\n' "$content" |
+        grep -vE '^[[:space:]]*(#|$)' |
+        grep -icE "$PATTERN" || true
+    )
+
+    if [ "${matches:-0}" -gt 0 ]; then
+        alert "Suspicious active cron: user=$user count=$matches"
+    fi
+}
+
+for user in root admin1 dev iot jenkins netdata; do
+    if id "$user" >/dev/null 2>&1; then
+        check_cron "$user"
+    fi
+done
+
+for file in /etc/crontab /etc/cron.d/*; do
+    [ -f "$file" ] || continue
+
+    if content=$(cat "$file" 2>/dev/null); then
+        matches=$(printf '%s\\n' "$content" |
+            grep -vE '^[[:space:]]*(#|$)' |
+            grep -icE "$PATTERN" || true)
+
+        if [ "${matches:-0}" -gt 0 ]; then
+            alert "Suspicious system cron: $file"
+        fi
+    else
+        error "Unable to read system cron: $file"
+    fi
+done
+
+# Known suspicious process names.
+while read -r pid user comm; do
+    case "${comm,,}" in
+        xmrig|kinsing|kdevtmpfsi|configrc6|configrc7)
+            alert "Suspicious process: pid=$pid user=$user name=$comm"
+            ;;
+    esac
+done < <(ps -eo pid=,user=,comm=)
+
+# Executables under temporary paths.
+# Deleted executable is informational, not proof of malware.
+DELETED=0
+
+for proc in /proc/[0-9]*/exe; do
+    target=$(readlink "$proc" 2>/dev/null) || continue
+
+    case "$target" in
+        /tmp/*|/var/tmp/*|/dev/shm/*)
+            alert "Executable in temporary directory: $proc"
+            ;;
+    esac
+
+    case "$target" in
+        *"(deleted)")
+            DELETED=$((DELETED + 1))
+            ;;
+    esac
+done
+
+info "Deleted running executables: $DELETED"
+
+# Preserve and monitor the legacy watchdog.
+LEGACY=/opt/hainamtech-security/malware_watchdog.sh
+EXPECTED=REPLACE_WITH_VERIFIED_SHA256
+
+if [ -f "$LEGACY" ]; then
+    actual=$(sha256sum "$LEGACY" | awk '{print $1}')
+
+    if [ "$actual" != "$EXPECTED" ]; then
+        alert "Legacy watchdog checksum changed"
+    fi
+else
+    alert "Legacy watchdog evidence file missing"
+fi
+
+# Check running Docker containers.
+if command -v docker >/dev/null 2>&1; then
+    if ids=$(timeout 15 docker ps -q 2>/dev/null); then
+        for id in $ids; do
+            if result=$(timeout 10 docker inspect --format \
+                '{{.Name}} {{.HostConfig.Privileged}}' \
+                "$id" 2>/dev/null); then
+
+                case "$result" in
+                    *" true")
+                        alert "Privileged container: $result"
+                        ;;
+                esac
+            else
+                error "Unable to inspect container $id"
+            fi
+        done
+    else
+        error "Docker inspection failed"
+    fi
+fi
+
+# Audit status.
+if status=$(auditctl -s 2>/dev/null); then
+    lost=$(printf '%s\n' "$status" |
+        awk '$1=="lost"{print $2}')
+
+    enabled=$(printf '%s\n' "$status" |
+        awk '$1=="enabled"{print $2}')
+
+    if [ "${lost:-0}" -gt 0 ]; then
+        alert "Auditd lost events: $lost"
+    fi
+
+    if ! [[ "$enabled" =~ ^[012]$ ]]; then
+        error "Invalid kernel audit status"
+    elif [ "$enabled" = "0" ]; then
+        alert "Kernel auditing disabled"
+    fi
+else
+    error "Unable to query audit status"
+fi
+
+if ! systemctl is-active --quiet auditd; then
+    alert "Auditd service is not active"
+fi
+
+if ! systemctl is-active --quiet fail2ban; then
+    alert "Fail2ban service is not active"
+fi
+
+
+# V2.1: stateless firewall integrity checks.
+check_firewall() {
+    local table="$1"
+    local expected="$2"
+    local rules actual
+
+    if ! rules=$(timeout 10 nft -s list table inet "$table" 2>/dev/null); then
+        error "Firewall table missing or unreadable: $table"
+        return
+    fi
+
+    actual=$(printf '%s\n' "$rules" | sha256sum)
+    actual=${actual%% *}
+
+    if [ "$actual" != "$expected" ]; then
+        alert "Firewall rules changed: $table"
+    else
+        info "Firewall integrity OK: $table"
+    fi
+}
+
+check_firewall hainamtech_forwarding \
+    REPLACE_WITH_VERIFIED_SHA256
+
+check_firewall hainamtech_isolation \
+    REPLACE_WITH_VERIFIED_SHA256
+
+check_firewall hainamtech_projects \
+    REPLACE_WITH_VERIFIED_SHA256
+
+check_firewall hainamtech_guard_v2 \
+    REPLACE_WITH_VERIFIED_SHA256
+
+# V2.1: SSH authorized_keys integrity.
+check_keyfile() {
+    local file="$1"
+    local expected="$2"
+    local actual
+
+    if [ "$expected" = ABSENT ]; then
+        if [ -e "$file" ] || [ -L "$file" ]; then
+            alert "Unexpected authorized_keys: $file"
+        else
+            info "SSH key absence OK: $file"
+        fi
+        return
+    fi
+
+    if [ ! -f "$file" ] || [ -L "$file" ]; then
+        alert "SSH key file missing or replaced: $file"
+        return
+    fi
+
+    if ! actual=$(sha256sum "$file" 2>/dev/null); then
+        error "Unable to checksum SSH key file: $file"
+        return
+    fi
+
+    actual=${actual%% *}
+
+    if [ "$actual" != "$expected" ]; then
+        alert "SSH authorized_keys changed: $file"
+    else
+        info "SSH key integrity OK: $file"
+    fi
+}
+
+check_keyfile /root/.ssh/authorized_keys \
+    REPLACE_WITH_VERIFIED_SHA256
+
+check_keyfile /home/admin1/.ssh/authorized_keys \
+    REPLACE_WITH_VERIFIED_SHA256
+
+check_keyfile /home/iot/.ssh/authorized_keys \
+    REPLACE_WITH_VERIFIED_SHA256
+
+check_keyfile /home/dev/.ssh/authorized_keys ABSENT
+
+# V2.1: privileged group membership.
+check_group() {
+    local group="$1"
+    local expected="$2"
+    local actual
+
+    if ! actual=$(getent group "$group"); then
+        error "Unable to read privileged group: $group"
+        return
+    fi
+
+    if [ "$actual" != "$expected" ]; then
+        alert "Privileged group changed: $group"
+    else
+        info "Privileged group OK: $group"
+    fi
+}
+
+check_group sudo 'sudo:x:27:admin1'
+check_group docker 'docker:x:999:admin1'
+
+# V2.1: certificate expiry.
+CERT=/etc/ssl/hainamtech.vn/matbao/fullchain.pem
+
+if expiry=$(openssl x509 -in "$CERT" -noout -enddate 2>/dev/null) &&
+   expires=$(date -d "${expiry#notAfter=}" +%s 2>/dev/null) &&
+   now=$(date +%s); then
+
+    remaining=$((expires - now))
+
+    if [ "$remaining" -le 604800 ]; then
+        alert "CRITICAL: TLS certificate expires within 7 days or is expired"
+    elif [ "$remaining" -le 2592000 ]; then
+        alert "TLS certificate expires within 30 days"
+    else
+        info "TLS expiry OK: days_remaining=$((remaining / 86400))"
+    fi
+else
+    error "Unable to read TLS certificate expiration"
+fi
+
+# V2.1: security and production services.
+for unit in \
+    docker nginx ssh jenkins nextai netdata auditd fail2ban \
+    hainamtech-docker-forwarding \
+    hainamtech-network-isolation \
+    hainamtech-project-isolation \
+    hainamtech-network-guard-v2
+do
+    if ! systemctl is-active --quiet "$unit"; then
+        alert "Service not active: $unit"
+    else
+        info "Service active: $unit"
+    fi
+done
+
+if [ "$ALERTS" -eq 0 ] && [ "$ERRORS" -eq 0 ]; then
+    info "SCAN_OK no monitored indicators detected"
+else
+    if [ "$ERRORS" -gt 0 ]; then
+        printf '[SUMMARY] SCAN_ERROR alerts=%s errors=%s\n' \
+            "$ALERTS" "$ERRORS"
+    else
+        printf '[SUMMARY] SCAN_ALERT alerts=%s errors=%s\n' \
+            "$ALERTS" "$ERRORS"
+    fi
+fi
+
+info "Security scan finished: $(date -Is)"
+
+# Alerts are recorded in journal.
+# Findings do not automatically stop production.
+exit 0

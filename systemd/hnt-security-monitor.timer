@@ -1,0 +1,12 @@
+[Unit]
+Description=Run HaiNamTech security monitor every 15 minutes
+
+[Timer]
+OnBootSec=5min
+OnCalendar=*-*-* *:00/15:00
+RandomizedDelaySec=30
+Persistent=true
+Unit=hnt-security-monitor.service
+
+[Install]
+WantedBy=timers.target

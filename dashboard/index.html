@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1">
+<title>HaiNamTech | Trung tâm giám sát</title>
+<link rel="stylesheet" href="/assets/style.css">
+<script src="/assets/app.js?v=20261211-14d" defer></script>
+<link rel="stylesheet" href="/assets/explorer.css">
+<script src="/assets/explorer.js" defer></script>
+<script src="/assets/security.js?v=20261211-2" defer></script>
+</head>
+<body>
+
+<aside class="sidebar">
+    <div class="brand">
+        <div class="logo">H</div>
+        <div>
+            <strong>HaiNamTech</strong>
+            <small>INFRASTRUCTURE</small>
+        </div>
+    </div>
+
+    <div class="nav-label">GIÁM SÁT HỆ THỐNG</div>
+
+    <nav>
+        <a href="#overview">▦ Tổng quan</a>
+        <a href="#applications">◉ Ứng dụng</a>
+        <a href="#containers">▤ Docker</a>
+        <a href="#databases">▱ Cơ sở dữ liệu</a>
+        <a href="#internal">◈ Dịch vụ nội bộ</a>
+        <a href="#certificates">◇ Chứng chỉ SSL</a>
+        <a href="#security">◇ An ninh hệ thống</a>
+        <a href="#alerts">△ Cảnh báo</a>
+    </nav>
+
+    <div class="nav-label">QUẢN TRỊ</div>
+    <nav>
+        
+        <a href="https://jenkins.hainamtech.vn"
+           target="_blank"
+           rel="noopener">↗ Jenkins CI/CD</a>
+    </nav>
+
+    <div class="sidebar-footer">
+        <span class="dot" id="connection-dot"></span>
+        <span id="connection">Đang kết nối</span>
+        <small>SERVER-HAINAMTECH</small>
+    </div>
+</aside>
+
+<main>
+    <header>
+        <div>
+            <div class="eyebrow">TRUNG TÂM VẬN HÀNH</div>
+            <h1>Giám sát hạ tầng</h1>
+            <p>Theo dõi máy chủ và ứng dụng tập trung</p>
+        </div>
+        <div class="header-actions">
+            <span id="updated">Đang tải dữ liệu...</span>
+            <button id="theme">◐ Giao diện</button>
+            <button id="refresh">↻ Làm mới</button>
+        </div>
+    </header>
+
+    <div id="error" class="error" hidden></div>
+
+    <section id="overview">
+        <div class="section-title">
+            <h2>Tài nguyên máy chủ</h2>
+            <span>Cập nhật mỗi 60 giây</span>
+        </div>
+
+        <div class="metrics">
+            <article class="metric">
+                <label>CPU · 32 luồng</label>
+                <strong id="cpu">—</strong>
+                <div class="track"><i id="cpu-bar"></i></div>
+                <small id="cpu-detail">Đang thu thập</small>
+            </article>
+            <article class="metric">
+                <label>Bộ nhớ RAM</label>
+                <strong id="ram">—</strong>
+                <div class="track"><i id="ram-bar"></i></div>
+                <small id="ram-detail">Đang thu thập</small>
+            </article>
+            <article class="metric">
+                <label>Lưu trữ /Data</label>
+                <strong id="disk">—</strong>
+                <div class="track"><i id="disk-bar"></i></div>
+                <small id="disk-detail">Đang thu thập</small>
+            </article>
+            <article class="metric">
+                <label>NVIDIA GPU</label>
+                <strong id="gpu">—</strong>
+                <div class="track"><i id="gpu-bar"></i></div>
+                <small id="gpu-detail">Đang kiểm tra</small>
+            </article>
+        </div>
+
+        <div class="metrics summary">
+            <article class="metric">
+                <label>Ứng dụng phản hồi tốt</label>
+                <strong id="online">—</strong>
+            </article>
+            <article class="metric">
+                <label>Ứng dụng lỗi</label>
+                <strong id="offline">—</strong>
+            </article>
+            <article class="metric">
+                <label>Docker đang chạy</label>
+                <strong id="docker-count">—</strong>
+            </article>
+            <article class="metric">
+                <label>Cảnh báo đang hoạt động</label>
+                <strong id="alert-count">—</strong>
+            </article>
+        </div>
+    </section>
+
+    <section id="applications">
+        <div class="section-title">
+            <h2>Ứng dụng Production</h2>
+            <span>HTTP Health Check · 60 giây</span>
+        </div>
+
+        <div class="panel table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Ứng dụng</th>
+                        <th>Trạng thái</th>
+                        <th>Phản hồi</th>
+                    </tr>
+                </thead>
+                <tbody id="app-rows"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section id="containers">
+        <div class="section-title">
+            <h2>Docker Containers</h2>
+            <span>Runtime status · CPU · RAM · 60 giây</span>
+        </div>
+        <div class="panel table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Container</th>
+                        <th>Trạng thái</th>
+                        <th>CPU</th>
+                        <th>RAM</th>
+                        <th>Restarts</th>
+                        <th>Metrics</th>
+                    </tr>
+                </thead>
+                <tbody id="docker-rows"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section id="databases">
+        <div class="section-title">
+            <h2>Cơ sở dữ liệu và Web Server</h2>
+            <span>Trạng thái thu thập metrics</span>
+        </div>
+        <div class="panel" id="db-rows"></div>
+    </section>
+
+    <section id="internal">
+        <div class="section-title">
+            <h2>Dịch vụ nội bộ</h2>
+            <span>TCP Health Check</span>
+        </div>
+        <div class="panel" id="port-rows"></div>
+    </section>
+
+    <section id="certificates">
+        <div class="section-title">
+            <h2>Chứng chỉ SSL</h2>
+            <span>Thời hạn còn lại</span>
+        </div>
+        <div class="panel" id="ssl-rows"></div>
+    </section>
+
+
+    <section id="security">
+        <div class="section-title">
+            <h2>An ninh hệ thống</h2>
+            <span id="security-updated">Đang tải dữ liệu</span>
+        </div>
+
+        <div class="metrics">
+            <article class="metric">
+                <label>Security Monitor V2.1</label>
+                <strong id="security-state">—</strong>
+            </article>
+
+            <article class="metric">
+                <label>Cảnh báo bảo mật</label>
+                <strong id="security-alerts">—</strong>
+            </article>
+
+            <article class="metric">
+                <label>Lỗi kiểm tra</label>
+                <strong id="security-errors">—</strong>
+            </article>
+
+            <article class="metric">
+                <label>SSL còn hiệu lực</label>
+                <strong id="security-ssl">—</strong>
+            </article>
+        </div>
+
+        <div class="panel summary" id="security-rows"></div>
+
+        <p style="margin-top:12px;color:var(--muted);font-size:12px">
+            Security Monitor: 15 phút.
+            Dashboard: 60 giây.
+            SCAN_OK không phải chứng nhận máy chủ an toàn tuyệt đối.
+        </p>
+    </section>
+
+    <section id="alerts">
+        <div class="section-title">
+            <h2>Cảnh báo hệ thống</h2>
+            <span>Netdata Health</span>
+        </div>
+        <div class="panel" id="alert-rows"></div>
+    </section>
+
+    <footer>
+        HaiNamTech Infrastructure · Netdata Engine
+        · Private Monitoring Dashboard
+    </footer>
+</main>
+</body>
+</html>

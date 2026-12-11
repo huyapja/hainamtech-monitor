@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh HaiNamTech Docker metadata every minute
+
+[Timer]
+OnBootSec=30s
+OnCalendar=*-*-* *:*:00
+AccuracySec=5s
+Unit=hnt-docker-metadata.service
+
+[Install]
+WantedBy=timers.target

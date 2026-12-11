@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh HaiNamTech Security Dashboard every minute
+
+[Timer]
+OnBootSec=45s
+OnCalendar=*-*-* *:*:00
+AccuracySec=5s
+Unit=hnt-security-status.service
+
+[Install]
+WantedBy=timers.target
