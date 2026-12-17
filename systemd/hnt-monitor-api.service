@@ -1,0 +1,23 @@
+[Unit]
+Description=HaiNamTech restricted Docker cleanup management API
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=hnt-monitor-api
+Group=www-data
+RuntimeDirectory=hnt-monitor-api
+RuntimeDirectoryMode=0750
+StateDirectory=hnt-monitor-api
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 /Data/deployment/infrastructure/netdata/backend/monitor_admin.py
+Restart=on-failure
+RestartSec=5
+# sudo must be able to elevate for the two allowlisted commands.
+NoNewPrivileges=no
+TimeoutStopSec=300
+
+[Install]
+WantedBy=multi-user.target

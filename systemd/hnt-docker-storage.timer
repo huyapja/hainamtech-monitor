@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh Docker storage metadata every five minutes
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=5min
+AccuracySec=10s
+Unit=hnt-docker-storage.service
+
+[Install]
+WantedBy=timers.target

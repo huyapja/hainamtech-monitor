@@ -1,0 +1,1 @@
+hnt-monitor-api ALL=(root) NOPASSWD: /Data/deployment/infrastructure/docker/scripts/docker-cleanup.sh --check, /Data/deployment/infrastructure/docker/scripts/docker-cleanup.sh --apply

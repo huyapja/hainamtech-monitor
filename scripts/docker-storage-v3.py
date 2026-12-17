@@ -5,6 +5,7 @@ import grp
 import json
 import os
 import pathlib
+import re
 import subprocess
 import tempfile
 
@@ -19,7 +20,10 @@ def collect():
         raw = run('/usr/bin/docker', 'system', 'df', '--format', '{{json .}}')
         for line in raw.splitlines():
             row = json.loads(line)
-            data['rows'].append({k: str(row.get(k, '')) for k in ('Type','Total','Active','Size','Reclaimable')})
+            total = row.get('TotalCount', row.get('Total'))
+            if total is None or not str(total).isdigit():
+                raise ValueError('Missing Docker TotalCount')
+            data['rows'].append({**{k: str(row.get(k, '')) for k in ('Type','Active','Size','Reclaimable')}, 'Total': str(total)})
         if not data['rows']:
             raise ValueError('Empty storage data')
         data['collection_ok'] = True
@@ -30,6 +34,16 @@ def collect():
             data[key] = run('/usr/bin/systemctl','show','hnt-docker-cleanup.timer','--property='+prop,'--value',timeout=5)
         except (subprocess.SubprocessError,OSError):
             data[key] = None
+    try:
+        cleanup = pathlib.Path('/Data/deployment/infrastructure/docker/scripts/docker-cleanup.sh').read_text()
+        policy = {}
+        for key in ('KEEP_RELEASES', 'CACHE_MAX', 'CACHE_RESERVED'):
+            match = re.search(r'^' + key + r'=[\"\']?([0-9]+(?:[A-Za-z]+)?)[\"\']?\s*$', cleanup, re.M)
+            if match:
+                policy[key] = match.group(1)
+        data['policy'] = policy
+    except OSError:
+        pass
     return data
 
 def write(data):
