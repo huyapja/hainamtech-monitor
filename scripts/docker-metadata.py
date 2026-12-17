@@ -60,7 +60,10 @@ try:
             "{{json .Id}} "
             "{{json .Name}} "
             "{{json .State}} "
-            "{{json .RestartCount}}"
+            "{{json .RestartCount}} "
+            "{{json .Image}} "
+            "{{json .Config.Image}} "
+            "{{json .Config.Labels}}"
         )
 
         result = docker(
@@ -81,7 +84,58 @@ try:
                 fields.append(value)
                 rest = rest[end:].lstrip()
 
-            cid, name, state, restarts = fields
+            cid, name, state, restarts, image_id, image, labels = fields
+
+            labels = labels or {}
+
+            image_role = labels.get("hnt.image.role", "")
+
+            retention_protected = (
+                labels.get("hnt.retention") == "protected"
+            )
+
+            is_guardian = (
+                name.lstrip("/").startswith(
+                    "hnt-frappe-base-guardian-"
+                )
+                and image_role == "frappe-base"
+                and retention_protected
+            )
+
+            protection_ok = None
+
+            if is_guardian:
+                try:
+                    pin = Path(
+                        "/Data/deployment/next-meet/scripts/"
+                        "build-nextmeet.sh"
+                    ).read_text()
+
+                    expected_id = re.search(
+                        r'^FRAPPE_BASE_ID="([^"]+)"$',
+                        pin, re.M
+                    ).group(1)
+
+                    expected_image = re.search(
+                        r'^FRAPPE_BASE_IMAGE="([^"]+)"$',
+                        pin, re.M
+                    ).group(1)
+
+                    actual_id = docker(
+                        "image", "inspect",
+                        "--format", "{{.Id}}",
+                        expected_image
+                    ).strip()
+
+                    protection_ok = (
+                        image_id == expected_id == actual_id
+                        and state["Status"] == "created"
+                        and not state["Running"]
+                        and not state["OOMKilled"]
+                    )
+
+                except Exception:
+                    protection_ok = False
 
             if not re.fullmatch(r"[a-f0-9]{64}", cid):
                 raise ValueError("Invalid container ID")
@@ -104,6 +158,13 @@ try:
                 ).get("Status", "none"),
                 "restart_count": int(restarts),
                 "oom_killed": bool(state["OOMKilled"]),
+                "image_id": image_id,
+                "image": image,
+                "image_role": image_role,
+                "retention_protected": retention_protected,
+                "is_guardian": is_guardian,
+                "protection_ok": protection_ok,
+                "expected_running": not is_guardian,
             })
 
         if {r["id"] for r in records} != set(ids):

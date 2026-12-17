@@ -10,24 +10,28 @@ const fmt = (n,d=1) => Number.isFinite(n)
 const apps = [
     ["HaiNamTech_Web","HaiNamTech Website",
      "hainamtech.vn"],
+    ["NextGRP_Website","NextGRP Website",
+     "nextgrp.vn"],
+    ["NextGRP_WWW","NextGRP WWW",
+     "www.nextgrp.vn"],
+    ["NextGRP_UAT","NextGRP UAT",
+     "develop.nextgrp.vn"],
     ["Nextourism_Website","Nextourism",
      "preview.hainamtech.vn"],
     ["NextWireless_IoT","NextWireless IoT",
      "nextwireless-iot.hainamtech.vn"],
     ["App_Creator","App Creator",
      "app-creator.hainamtech.vn"],
-    ["Bid_MuaSamCong","Bid Mua sắm công",
-     "bid.hainamtech.vn"],
-    ["Inspector","Inspector",
-     "chudautu.hainamtech.vn"],
     ["Sign_VGCA","Sign VGCA",
      "sign-vcga.hainamtech.vn"],
     ["MinhQuang_QLVB","Minh Quang QLVB",
      "minhquang-qlvb.hainamtech.vn"],
     ["Jenkins_CICD","Jenkins CI/CD",
      "jenkins.hainamtech.vn"],
-    ["PortalStudio","PortalStudio",
-     "portalstudio.nextgrp.vn"],
+    ["NextMeet","NextMeet",
+     "meet.hainamtech.vn"],
+    ["NextMeet_SFU","NextMeet SFU",
+     "meet.hainamtech.vn"],
     ["Monitor_HTTPS","Monitoring",
      "monitor.hainamtech.vn"]
 ];
@@ -45,16 +49,21 @@ const ports = [
 const dbs = [
     ["nginx_Nginx_HaiNamTech","Nginx"],
     ["mysql_MariaDB_NextIoT","MariaDB Next-IoT"],
-    ["postgres_PostgreSQL_Inspector",
-     "PostgreSQL Inspector"],
     ["redis_Redis_AI_Stack","Redis AI Stack"],
     ["redis_Redis_NextIoT_Cache","Redis IoT Cache"],
     ["redis_Redis_NextIoT_Queue","Redis IoT Queue"]
 ];
 
 const containers = [
-    "inspector-app-prod",
-    "inspector-postgres-prod",
+    "next-meet-backend-1",
+    "next-meet-db-1",
+    "next-meet-frontend-1",
+    "next-meet-redis-cache-1",
+    "next-meet-redis-queue-1",
+    "next-meet-scheduler-1",
+    "next-meet-sfu-1",
+    "next-meet-websocket-1",
+    "next-meet-worker-1",
     "next-iot-bench-1",
     "next-iot-db-1",
     "next-iot-redis-cache-1",
@@ -431,10 +440,15 @@ async function dockerMetrics() {
         function metricValue(data, chartId) {
             const value = sum(data);
 
-            return Number.isFinite(value)
-                ? fmt(value, 2) + " " +
-                  (charts[chartId]?.units || "")
-                : "—";
+            const units = charts[chartId]?.units || "";
+
+            if (!Number.isFinite(value)) return "—";
+
+            if (/^(percentage|percent|%)$/i.test(units))
+                return fmt(value, 2) + "%";
+
+            return fmt(value, 2) +
+                (units ? " " + units : "");
         }
 
         const rows = await Promise.all(
@@ -442,7 +456,20 @@ async function dockerMetrics() {
                 let label = "Chưa xác định";
                 let cls = "unknown";
 
-                if (c.oom_killed === true) {
+                const guardian = c.is_guardian === true;
+
+                if (guardian) {
+                    if (c.protection_ok === true &&
+                        c.status === "created" &&
+                        !c.running &&
+                        !c.oom_killed) {
+                        label = "Đang bảo vệ";
+                        cls = "ok";
+                    } else {
+                        label = "Lỗi bảo vệ image";
+                        cls = "bad";
+                    }
+                } else if (c.oom_killed === true) {
                     label = "OOM Killed";
                     cls = "bad";
                 } else if (c.status === "restarting") {
@@ -469,7 +496,11 @@ async function dockerMetrics() {
                 }
 
                 const title = node("div", c.name);
-                title.append(node("small", c.short_id));
+                title.append(node("small",
+                    guardian
+                        ? "Image Protection · " + c.short_id
+                        : c.short_id
+                ));
 
                 const cpuId = c.running
                     ? chartFor(c, "cgroup.cpu")
@@ -498,9 +529,12 @@ async function dockerMetrics() {
                     Number.isInteger(c.restart_count)
                         ? String(c.restart_count) : "—",
                     status(
-                        !c.running ? "Không chạy" :
-                        hasMetrics ? "Có metrics" :
-                        "Thiếu metrics",
+                        guardian
+                            ? "Không yêu cầu metrics"
+                            : !c.running ? "Không chạy" :
+                              hasMetrics ? "Có metrics" :
+                              "Thiếu metrics",
+                        guardian ? "unknown" :
                         !c.running ? "unknown" :
                         hasMetrics ? "ok" : "warn"
                     )
@@ -524,12 +558,18 @@ async function dockerMetrics() {
             }
         }
 
-        const running = records.filter(
+        const applicationRecords = records.filter(
+            c => c.is_guardian !== true
+        );
+
+        const running = applicationRecords.filter(
             c => c.running
         ).length;
 
-        const total = records.length +
+        const total = applicationRecords.length +
             containers.filter(n => !names.has(n)).length;
+
+
 
         $("docker-count").textContent =
             running + " / " + total;

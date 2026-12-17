@@ -16,7 +16,7 @@
 
     const checks = [
         ["cron", "Cron persistence", 6],
-        ["firewall", "Firewall integrity", 4],
+        ["firewall", "Firewall integrity", 7],
         ["ssh_keys", "SSH authorized keys", 4],
         ["groups", "Nhóm tài khoản đặc quyền", 2],
         ["services", "Dịch vụ quan trọng", 12]

@@ -207,12 +207,7 @@ def collect():
         ),
         "firewall": count_checks(
             r"\[INFO\] Firewall integrity OK: (.+)",
-            {
-                "hainamtech_forwarding",
-                "hainamtech_isolation",
-                "hainamtech_projects",
-                "hainamtech_guard_v2",
-            },
+            {'DOCKER-USER', 'hainamtech_forwarding', 'hainamtech_guard_v2', 'hainamtech_isolation', 'hainamtech_nextmeet', 'hainamtech_nextmeet_media', 'hainamtech_projects'},
         ),
         "ssh_keys": count_checks(
             r"\[INFO\] SSH key (?:integrity|absence) OK: (.+)",
