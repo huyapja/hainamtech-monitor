@@ -72,3 +72,6 @@ Script chỉ gọi `docker system df` và `systemctl show hnt-docker-cleanup.tim
 ## 6. Kiến trúc kỹ thuật
 
 RC chọn React/TS/Vite và CSS thuần, SVG charts, hook polling với abort/timeout; chưa thêm Tailwind/shadcn/ECharts/TanStack Query để hạn chế dependency trong lần thử đầu. Có thể chuyển sang các thư viện đó sau khi có source đầy đủ và kiểm thử. Không cần Node runtime hoặc Docker trên production. Jenkins HNT-monitor chưa được tạo; build và publish hiện là các bước thủ công.
+
+## RC2 native production update
+The old preview publisher has been removed. After `bash tools/build-monitor-v3.sh`, run `bash tools/publish-monitor-v3.sh` as admin1 on the server. It moves legacy entrypoints and known static assets outside the web root, preserves monitor-data and existing exporters, and retains a rollback directory. The old tracked dashboard source remains for existing tests until those tests are migrated. Security reads security.json directly; unknown or stale values are not shown as healthy. Live schema compatibility must be verified against the actual exporter.

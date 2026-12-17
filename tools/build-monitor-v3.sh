@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-[[ -f dashboard/index.html && -f dashboard/assets/app.js ]] || { echo 'Copy this package into the existing repository first.' >&2; exit 1; }
+[[ -f frontend/package.json ]] || { echo 'Missing frontend source.' >&2; exit 1; }
 [[ "$(id -u)" != 0 ]] || { echo 'Build as a normal user, not root.' >&2; exit 1; }
 cd frontend
 if [[ ! -f package-lock.json ]]; then
