@@ -1,0 +1,1 @@
+{"name":"hainamtech-monitor-v3","version":"3.0.0-rc.1","private":true,"type":"module","scripts":{"dev":"vite","build":"tsc --noEmit && vite build","typecheck":"tsc --noEmit"},"dependencies":{"react":"19.1.1","react-dom":"19.1.1"},"devDependencies":{"@types/react":"19.1.10","@types/react-dom":"19.1.7","typescript":"5.9.2","vite":"7.2.2"}}
